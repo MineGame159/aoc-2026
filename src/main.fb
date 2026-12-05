@@ -2,7 +2,7 @@ mod aoc;
 
 import std::term::{Style, ColorMode, Color, Attribute};
 import std::{String, ArrayList};
-import std::os::{File, stdout};
+import std::os::{File, stdout, print, println};
 import std::fmt::{Formatter};
 import std::time::{Instant};
 import std::io;
@@ -14,45 +14,34 @@ func main() {
 	var str = read_file(DAY);
 	var lines = split_lines(&str);
 
-	var fmt = Formatter::new(stdout());
-
 	var mode = ColorMode::auto();
-	Style { attrs: Attribute::Bold | Attribute::Underline }.apply(fmt.writer, mode);
-	fmt.str("-- Day ");
-	fmt.i64(DAY, 10);
-	fmt.str(" --\n\n");
-	Style::reset(fmt.writer, mode);
+	Style { attrs: Attribute::Bold | Attribute::Underline }.apply(stdout(), mode);
+	println("-- Day {} --\n", DAY);
+	Style::reset(stdout(), mode);
 
-	run("Part 1", part_one, lines, fmt, mode);
-	run("Part 2", part_two, lines, fmt, mode);
+	run("Part 1", part_one, lines, mode);
+	run("Part 2", part_two, lines, mode);
 
 	lines.free();
 	str.free();
 }
 
-func run(name: StringView, fn: func([]StringView) i64, lines: []StringView, fmt: Formatter, mode: ColorMode) {
+func run(name: StringView, fn: func([]StringView) i64, lines: []StringView, mode: ColorMode) {
     var start = Instant::now();
     var value = fn(lines);
     var took = start.elapsed();
 
-    fmt.str(name);
-    fmt.str(": ");
-    Style { fg: Color::HiWhite }.apply(fmt.writer, mode);
-    fmt.i64(value, 10);
-    fmt.str("\n");
+    print("{}: ", name);
+    Style { fg: Color::HiWhite }.apply(stdout(), mode);
+    println("{}", value);
 
-    Style { fg: Color::Black }.apply(fmt.writer, mode);
-    fmt.str("   took ");
-    took.display(fmt);
-    fmt.str("\n");
-    Style::reset(fmt.writer, mode);
+    Style { fg: Color::Black }.apply(stdout(), mode);
+    println("   took {}", took);
+    Style::reset(stdout(), mode);
 }
 
 func read_file(day: i32) String {
-    var path: String;
-    path.write("inputs/day");
-    Formatter::new(&path).i64(day, 10);
-    path.write(".txt");
+    var path = String::format("inputs/day{}.txt", day);
 
     var file = File::open(path).unwrap();
     path.free(); // i know this can leak but whatever

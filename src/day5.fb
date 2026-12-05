@@ -240,12 +240,12 @@ impl Button : Display {
             }
             Self::Multiply { v: value } => {
                 fmt.str("[*");
-                fmt.i64(v, 10);
+                fmt.i64(v);
                 fmt.str("]");
             }
             Self::Divide { v: value } => {
                 fmt.str("[/");
-                fmt.i64(v, 10);
+                fmt.i64(v);
                 fmt.str("]");
             }
             Self::Replace { f: from, t: to } => {
