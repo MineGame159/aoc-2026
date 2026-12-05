@@ -1,0 +1,262 @@
+mod aoc::day5;
+
+import std::fmt::{Display, Formatter, parse_i64, format_i64};
+import std::{ArrayList, String};
+
+union Button {
+    Append { ch: u8 };
+    Multiply { value: i32 };
+    Divide { value: i32 };
+    Replace { from: u8, to: u8 };
+    Octal;
+    Backspace;
+}
+
+pub func part_one(lines: []StringView) i64 {
+    var buttons = parse(lines[0]);
+
+    // Calculate values
+    var combos = Combinations::new(buttons, 3);
+    var values: ArrayList[i64];
+
+    for (;;) {
+        var combo = combos.next();
+        if (combo.is_empty()) break;
+
+        var value = run(combo...);
+        if (!values.contains(value)) values.add(value);
+    }
+
+    // Sum values
+    var value: i64 = 0;
+
+    for (var i = 0u; i < values.size(); i++) {
+        value += values[i];
+    }
+
+    // Return
+    values.free();
+    combos.free();
+    buttons.free();
+
+    return value;
+}
+
+pub func part_two(lines: []StringView) i64 {
+    var buttons = parse(lines[0]);
+
+    // Search reachable numbers
+    var visited: [10000]bool;
+    var queue: ArrayList[i64];
+
+    visited[0] = true;
+    queue.add(0);
+
+    var buffer: String;
+    var head = 0u;
+
+    while (head < queue.size()) {
+        var current = queue[head++];
+
+        for (var i = 0u; i < buttons.size(); i++) {
+            var next = step(current, buttons[i], &buffer);
+
+            if (!visited[next]) {
+                visited[next] = true;
+                queue.add(next);
+            }
+        }
+    }
+
+    // Sum values
+    var value: i64 = 0;
+
+    for (var i = 0u; i < queue.size(); i++) {
+        value += queue[i];
+    }
+
+    // Return
+    buffer.free();
+    queue.free();
+    buttons.free();
+
+    return value;
+}
+
+func run(buttons: ...Button) i64 {
+    var buffer: String;
+    var value: i64;
+
+    for (var i = 0u; i < buttons.size; i++) {
+        value = step(value, buttons[i], &buffer);
+    }
+
+    buffer.free();
+    return value;
+}
+
+func step(current: i64, button: Button, buffer: mut &String) i64 {
+    var next = current;
+
+    match (button) {
+        Button::Append { ch: ch } => next = next * 10 + ((ch - '0') as i64);
+        Button::Multiply { v: value } => next *= v;
+        Button::Divide { v: value } => next /= v;
+        Button::Replace { f: from, t: to } => {
+            buffer.clear();
+            format_i64(buffer, next, 10);
+
+            if (buffer.size() > 0) {
+                for (var i = 0u; i < buffer.size(); i++) {
+                    if (buffer[i] == f) buffer[i] = t;
+                }
+            } else if (f == '0') {
+                buffer.write(Slice:[u8] { ptr: &t, size: 1 });
+            }
+
+            next = parse_i64(buffer, 10, 64).unwrap();
+        }
+        Button::Octal => {
+            buffer.clear();
+            format_i64(buffer, next, 8);
+            next = parse_i64(buffer, 10, 64).unwrap();
+        }
+        Button::Backspace => next /= 10;
+    }
+
+    if (next > 9999) return current;
+    return next;
+}
+
+func normalize(str: mut &String) {
+    var start = 0u;
+
+    while (start + 1 < str.size() && str[start] == '0') {
+        start++;
+    }
+
+    if (start > 0) {
+        var trimmed = String::new(str.slice(start, str.size() as u32));
+
+        str.clear();
+        str.write(trimmed.as_bytes());
+
+        trimmed.free();
+    }
+}
+
+struct Combinations {
+    buttons: []Button,
+    max_size: u32,
+    indices: ArrayList[u32],
+    combo: ArrayList[Button],
+    done: bool,
+}
+
+impl Combinations {
+    func new(buttons: []Button, max_size: u32) Self {
+        var indices: ArrayList[u32];
+        indices.add(0);
+
+        return Self { buttons: buttons, max_size: max_size, indices: indices };
+    }
+
+    func next(mut self) []Button {
+        if (self.done) return Slice:[Button] {};
+
+        // Build combination
+        self.combo.clear();
+
+        for (var i = 0u; i < self.indices.size(); i++) {
+            self.combo.add(self.buttons[self.indices[i]]);
+        }
+
+        // Next index
+        var pos = (self.indices.size() as i32) - 1;
+
+        while (pos >= 0) {
+            self.indices[pos as u32]++;
+            if (self.indices[pos as u32] < self.buttons.size) break;
+
+            self.indices[pos as u32] = 0;
+            pos--;
+        }
+
+        // Overflow
+        if (pos < 0) {
+            if (self.indices.size() < self.max_size) {
+                self.indices.add(0);
+            } else {
+                self.done = true;
+            }
+        }
+
+        return self.combo;
+    }
+
+    func free(mut self) {
+        self.indices.free();
+        self.combo.free();
+    }
+}
+
+func parse(line: StringView) ArrayList[Button] {
+    var buttons: ArrayList[Button];
+
+    for (;;) {
+        var i = line.index_of(" ");
+
+        if (i == -1) {
+            buttons.add(parse_button(line.trim()));
+            break;
+        }
+
+        buttons.add(parse_button(line.slice(0, i as u32)));
+        line = line.slice(i as u32 + 1, line.size);
+    }
+
+    return buttons;
+}
+
+func parse_button(str: StringView) Button {
+    str = str.slice(1, str.size - 1);
+
+    if (str.size == 1) return Button::Append { ch: str[0] };
+    if (str == "bksp") return Button::Backspace;
+    if (str == "oct") return Button::Octal;
+    if (str[0] == '*') return Button::Multiply { value: (str[1] - '0') as i32 };
+    if (str[0] == '/') return Button::Divide { value: (str[1] - '0') as i32 };
+
+    return Button::Replace { from: str[0], to: str[3] };
+}
+
+impl Button : Display {
+    pub func display(self, fmt: Formatter) {
+        match (*self) {
+            Self::Append { ch: ch } => {
+                fmt.str("[");
+                fmt.str(StringView { ptr: &ch, size: 1 });
+                fmt.str("]");
+            }
+            Self::Multiply { v: value } => {
+                fmt.str("[*");
+                fmt.i64(v, 10);
+                fmt.str("]");
+            }
+            Self::Divide { v: value } => {
+                fmt.str("[/");
+                fmt.i64(v, 10);
+                fmt.str("]");
+            }
+            Self::Replace { f: from, t: to } => {
+                fmt.str("[");
+                fmt.str(StringView { ptr: &f, size: 1 });
+                fmt.str("->");
+                fmt.str(StringView { ptr: &t, size: 1 });
+                fmt.str("]");
+            }
+            Self::Octal => fmt.str("[oct]");
+            Self::Backspace => fmt.str("[bksp]");
+        }
+    }
+}

@@ -1,0 +1,87 @@
+mod aoc;
+
+import std::term::{Style, ColorMode, Color, Attribute};
+import std::{String, ArrayList};
+import std::os::{File, stdout};
+import std::fmt::{Formatter};
+import std::time::{Instant};
+import std::io;
+
+const DAY: i32 = 5;
+import aoc::day5::{part_one, part_two};
+
+func main() {
+	var str = read_file(DAY);
+	var lines = split_lines(&str);
+
+	var fmt = Formatter::new(stdout());
+
+	var mode = ColorMode::auto();
+	Style { attrs: Attribute::Bold | Attribute::Underline }.apply(fmt.writer, mode);
+	fmt.str("-- Day ");
+	fmt.i64(DAY, 10);
+	fmt.str(" --\n\n");
+	Style::reset(fmt.writer, mode);
+
+	run("Part 1", part_one, lines, fmt, mode);
+	run("Part 2", part_two, lines, fmt, mode);
+
+	lines.free();
+	str.free();
+}
+
+func run(name: StringView, fn: func([]StringView) i64, lines: []StringView, fmt: Formatter, mode: ColorMode) {
+    var start = Instant::now();
+    var value = fn(lines);
+    var took = start.elapsed();
+
+    fmt.str(name);
+    fmt.str(": ");
+    Style { fg: Color::HiWhite }.apply(fmt.writer, mode);
+    fmt.i64(value, 10);
+    fmt.str("\n");
+
+    Style { fg: Color::Black }.apply(fmt.writer, mode);
+    fmt.str("   took ");
+    took.display(fmt);
+    fmt.str("\n");
+    Style::reset(fmt.writer, mode);
+}
+
+func read_file(day: i32) String {
+    var path: String;
+    path.write("inputs/day");
+    Formatter::new(&path).i64(day, 10);
+    path.write(".txt");
+
+    var file = File::open(path).unwrap();
+    path.free(); // i know this can leak but whatever
+
+	var str: String;
+	io::copy(&file, &str);
+
+	file.close();
+	return str;
+}
+
+func split_lines(str: StringView) ArrayList[StringView] {
+    var lines: ArrayList[StringView];
+
+    for (;;) {
+        var i = str.index_of("\n");
+
+        if (i == -1) {
+            lines.add(str);
+            break;
+        }
+
+        lines.add(str.slice(0, i as u32).trim());
+        str = str.slice(i as u32 + 1, str.size);
+    }
+
+    if (lines.size() > 0 && lines[lines.size() - 1] == "") {
+        lines.remove_last();
+    }
+
+    return lines;
+}
