@@ -1,14 +1,13 @@
 mod aoc;
 
 import std::term::{Style, ColorMode, Color, Attribute};
-import std::{String, ArrayList};
 import std::os::{File, stdout, print, println};
+import std::{String, ArrayList};
 import std::fmt::{Formatter};
 import std::time::{Instant};
 import std::io;
 
-const DAY: i32 = 5;
-import aoc::day5::{part_one, part_two};
+import aoc::day6::{DAY, part_one, part_two};
 
 func main() {
 	var str = read_file(DAY);
@@ -26,18 +25,22 @@ func main() {
 	str.free();
 }
 
-func run(name: StringView, fn: func([]StringView) i64, lines: []StringView, mode: ColorMode) {
+func run(name: StringView, fn: func([]StringView, mut io::Writer), lines: []StringView, mode: ColorMode) {
+	var str = String::with_capacity(64);
+
     var start = Instant::now();
-    var value = fn(lines);
+    fn(lines, &str);
     var took = start.elapsed();
 
     print("{}: ", name);
     Style { fg: Color::HiWhite }.apply(stdout(), mode);
-    println("{}", value);
+    println("{}", &str);
 
     Style { fg: Color::Black }.apply(stdout(), mode);
     println("   took {}", took);
     Style::reset(stdout(), mode);
+
+    str.free();
 }
 
 func read_file(day: i32) String {

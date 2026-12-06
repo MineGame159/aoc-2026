@@ -1,7 +1,10 @@
 mod aoc::day5;
 
-import std::fmt::{Display, Formatter, parse_i64, format_i64};
+import std::fmt::{Display, Formatter, format, parse_i64, format_i64};
 import std::{ArrayList, String};
+import std::io::{Writer};
+
+pub const DAY: i32 = 5;
 
 union Button {
     Append { ch: u8 };
@@ -12,7 +15,7 @@ union Button {
     Backspace;
 }
 
-pub func part_one(lines: []StringView) i64 {
+pub func part_one(lines: []StringView, out: mut Writer) {
     var buttons = parse(lines[0]);
 
     // Calculate values
@@ -35,14 +38,14 @@ pub func part_one(lines: []StringView) i64 {
     }
 
     // Return
+    format(out, "{}", value);
+
     values.free();
     combos.free();
     buttons.free();
-
-    return value;
 }
 
-pub func part_two(lines: []StringView) i64 {
+pub func part_two(lines: []StringView, out: mut Writer) {
     var buttons = parse(lines[0]);
 
     // Search reachable numbers
@@ -76,11 +79,11 @@ pub func part_two(lines: []StringView) i64 {
     }
 
     // Return
+    format(out, "{}", value);
+
     buffer.free();
     queue.free();
     buttons.free();
-
-    return value;
 }
 
 func run(buttons: ...Button) i64 {

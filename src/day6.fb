@@ -1,0 +1,370 @@
+mod aoc::day6;
+
+import std::fmt::{format, parse_u64};
+import std::c::{malloc, free};
+import std::io::{Writer};
+import std::{ArrayList};
+
+pub const DAY: i32 = 6;
+
+struct Light {
+	id: u32,
+
+	neighbours: [4]?mut &Light,
+	neighbour_count: u8,
+}
+
+struct Grid {
+	lights: mut *mut &Light,
+
+	width: u32,
+	height: u32,
+}
+
+pub func part_one(lines: []StringView, out: mut Writer) {
+	var lights = parse(lines);
+	var grid = reconstruct_grid(&lights);
+
+	var center = grid[grid.width / 2, grid.height / 2];
+	format(out, "{}", center.id);
+
+	grid.free();
+	free_lights(&lights);
+}
+
+pub func part_two(lines: []StringView, out: mut Writer) {
+	// Reconstruct grid
+	var lights = parse(lines);
+	var grid = reconstruct_grid(&lights);
+
+	// Find oriented grid
+	var oriented = Grid::new(grid.width, grid.height);
+	var offset_x: i64 = 0;
+	var offset_y: i64 = 0;
+	var ok = false;
+
+	for (var f = 0; f < 5; f++) {
+		for (var r = 0; r < 4; r++) {
+			oriented.copy_from(&grid);
+
+			if (f == 1) oriented.flip_vertical();
+			oriented.rotate(r);
+
+			var p1 = oriented.find_light_pos(1);
+			offset_x = 47 - (p1[0] as i64);
+			offset_y = 30 - (p1[1] as i64);
+
+			var x2 = 29 - offset_x;
+			var y2 = 59 - offset_y;
+			var x3 = 56 - offset_x;
+			var y3 = 35 - offset_y;
+
+			var w = oriented.width as i64;
+			var h = oriented.height as i64;
+
+			if (x2 < 0 || x2 >= w || y2 < 0 || y2 >= h) continue;
+			if (x3 < 0 || x3 >= w || y3 < 0 || y3 >= h) continue;
+
+			if (oriented[x2 as u32, y2 as u32].id == 2 && oriented[x3 as u32, y3 as u32].id == 3) {
+				ok = true;
+				break;
+			}
+		}
+
+		if (ok) break;
+	}
+
+	if (!ok) panic("failed to find matching grid orientation");
+
+	// Return
+	var pos = oriented.find_light_pos(2026);
+	format(out, "{},{}", (pos[0] as i64) + offset_x, (pos[1] as i64) + offset_y);
+
+	oriented.free();
+	grid.free();
+	free_lights(&lights);
+}
+
+func reconstruct_grid(lights: &ArrayList[mut &Light]) Grid {
+	// Find corner
+	var corner_opt: ?mut &Light;
+
+	for (var i = 0u; i < lights.size(); i++) {
+		var light = lights[i];
+
+		if (light.neighbour_count == 2) {
+			corner_opt = light;
+			break;
+		}
+	}
+
+	var corner = corner_opt.unwrap();
+
+	// Find grid size and create the grid
+	var grid = Grid::new(
+		find_edge_size(corner, corner.neighbours[0].unwrap()),
+		find_edge_size(corner, corner.neighbours[1].unwrap()),
+	);
+
+	// Fill first row and column
+	grid[0, 0] = corner;
+	grid[1, 0] = corner.neighbours[0].unwrap();
+	grid[0, 1] = corner.neighbours[1].unwrap();
+
+	for (var x = 2u; x < grid.width; x++) {
+		var curr = grid[x - 1, 0];
+		var prev = grid[x - 2, 0];
+
+		for (var i = 0u; i < curr.neighbour_count; i++) {
+			var light = curr.neighbours[i].unwrap();
+
+			if (light != prev && (light.neighbour_count == 2 || light.neighbour_count == 3)) {
+				grid[x, 0] = light;
+				break;
+			}
+		}
+	}
+
+	for (var y = 2u; y < grid.height; y++) {
+		var curr = grid[0, y - 1];
+		var prev = grid[0, y - 2];
+
+		for (var i = 0u; i < curr.neighbour_count; i++) {
+			var light = curr.neighbours[i].unwrap();
+
+			if (light != prev && (light.neighbour_count == 2 || light.neighbour_count == 3)) {
+				grid[0, y] = light;
+				break;
+			}
+		}
+	}
+
+	// Fill the rest of the lights
+	for (var y = 1u; y < grid.height; y++) {
+		for (var x = 1u; x < grid.width; x++) {
+			var opposite = grid[x - 1, y - 1];
+			var top = grid[x, y - 1];
+			var left = grid[x - 1, y];
+
+			var light = find_bottom_right_light(opposite, top, left);
+
+			if (light.is_some()) {
+				grid[x, y] = light.unwrap();
+				continue;
+			}
+
+			panic("failed to find bottom right neighbour of a light");
+		}
+	}
+
+	return grid;
+}
+
+func find_bottom_right_light(opposite: &Light, first: &Light, second: &Light) ?mut &Light {
+	for (var i = 0u; i < first.neighbour_count; i++) {
+		var n1 = first.neighbours[i].unwrap();
+		var ok = false;
+
+		for (var j = 0u; j < second.neighbour_count; j++) {
+			var n2 = second.neighbours[j].unwrap();
+
+			if (n1 == n2) {
+				ok = true;
+				break;
+			}
+		}
+
+		if (ok && n1 != opposite) {
+			return n1;
+		}
+	}
+
+	return Option:[mut &Light]::none();
+}
+
+func find_edge_size(prev: &Light, light: mut &Light) u32 {
+	var size = 2u;
+
+	for (;;) {
+		var opt: ?mut &Light;
+
+		for (var i = 0u; i < light.neighbour_count; i++) {
+			var neighbour = light.neighbours[i].unwrap();
+
+			if (neighbour != prev && (neighbour.neighbour_count == 2 || neighbour.neighbour_count == 3)) {
+				opt = neighbour;
+				break;
+			}
+		}
+
+		if (opt.is_none()) panic("failed to find light along the edge");
+
+		size++;
+		prev = light;
+		light = opt.unwrap();
+
+		if (light.neighbour_count == 2) break;
+	}
+
+	return size;
+}
+
+func parse(lines: []StringView) ArrayList[mut &Light] {
+	var lights: ArrayList[mut &Light];
+
+	for (var i = 0u; i < lines.size; i++) {
+		var line = lines[i];
+
+		// Light
+		var idx = line.index_of("-") as u32;
+
+		var id = parse_u64(line.slice(0, idx), 10, 32).unwrap() as u32;
+		line = line.slice(idx + 1, line.size);
+
+		var light = get_light(&lights, id);
+
+		// Neighbours
+		for (;;) {
+			var idx = line.index_of(",");
+			var id_str = line;
+
+			if (idx > -1) {
+				id_str = line.slice(0, idx as u32);
+				line = line.slice(idx as u32 + 1, line.size);
+			}
+
+			var id = parse_u64(id_str, 10, 32).unwrap() as u32;
+
+			var neighbour = get_light(&lights, id);
+			light.connect(neighbour);
+
+			if (idx == -1) break;
+		}
+	}
+
+	return lights;
+}
+
+func get_light(lights: mut &ArrayList[mut &Light], id: u32) mut &Light {
+	while (lights.size() < id) {
+		var light = malloc(sizeof(Light)) as mut &Light;
+		*light = Light { id: lights.size() as u32 + 1 };
+
+		lights.add(light);
+	}
+
+	return lights[id - 1];
+}
+
+func free_lights(lights: mut &ArrayList[mut &Light]) {
+	for (var i = 0u; i < lights.size(); i++) {
+		free(lights[i]);
+	}
+
+	lights.free();
+}
+
+impl Light {
+	func connect(mut self, neighbour: mut &Light) {
+		for (var i = 0u; i < self.neighbour_count; i++) {
+			var opt = self.neighbours[i];
+			if (opt.is_none()) continue;
+
+			if (opt.unwrap() == neighbour) return;
+		}
+
+		if (self.neighbour_count == 4) panic("too many neighbours");
+
+		self.neighbours[self.neighbour_count++] = neighbour;
+		neighbour.neighbours[neighbour.neighbour_count++] = self;
+	}
+}
+
+impl Grid {
+	func new(width: u32, height: u32) Grid {
+		return Grid {
+			lights: malloc(width * height * sizeof(mut &Light)) as mut *mut &Light,
+			width: width,
+			height: height,
+		};
+	}
+
+	func find_light_pos(mut self, id: u32) (u32, u32) {
+		for (var y = 0u; y < self.height; y++) {
+			for (var x = 0u; x < self.width; x++) {
+				if (self[x, y].id == id) {
+					return (x, y);
+				}
+			}
+		}
+
+		panic("failed to find light");
+	}
+
+	func copy_from(mut self, other: &Grid) {
+		if (self.width != other.width || self.height != other.height) panic("can only copy grids with the same size");
+		memcpy(self.lights, other.lights, self.width * self.height * sizeof(mut &Light));
+	}
+
+	func flip_vertical(mut self) {
+		for (var y = 0u; y < self.height / 2; y++) {
+			var opp_y = self.height - 1 - y;
+
+			for (var x = 0u; x < self.width; x++) {
+				var tmp = self[x, y];
+				self[x, y] = self[x, opp_y];
+				self[x, opp_y] = tmp;
+			}
+		}
+	}
+
+	func flip_horizontal(mut self) {
+		for (var y = 0u; y < self.height; y++) {
+			for (var x = 0u; x < self.width / 2; x++) {
+				var opp_x = self.width - 1 - x;
+
+				var tmp = self[x, y];
+				self[x, y] = self[opp_x, y];
+				self[opp_x, y] = tmp;
+			}
+		}
+	}
+
+	func rotate(mut self, n: i32) {
+		if (self.width != self.height) {
+			panic("can only rotate square grids");
+		}
+
+		var turns = ((n % 4) + 4) % 4;
+		if (turns == 0) return;
+
+		if (turns == 2) {
+			self.flip_vertical();
+			self.flip_horizontal();
+			return;
+		}
+
+		for (var y = 0u; y < self.height; y++) {
+			for (var x = y + 1; x < self.width; x++) {
+				var tmp = self[x, y];
+				self[x, y] = self[y, x];
+				self[y, x] = tmp;
+			}
+		}
+
+		if (turns == 1) self.flip_horizontal();
+		else self.flip_vertical();
+	}
+
+	func free(self) {
+		free(self.lights);
+	}
+}
+
+impl Grid : IndexMut[(u32, u32)] {
+	type Result = mut &Light;
+
+	pub func index_mut(mut self, xy: (u32, u32)) mut &Result {
+		return &self.lights[xy[1] * self.width + xy[0]] as mut &mut &Light;
+	}
+}
