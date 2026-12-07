@@ -7,7 +7,7 @@ import std::fmt::{Formatter};
 import std::time::{Instant};
 import std::io;
 
-import aoc::day6::{DAY, part_one, part_two};
+import aoc::day7::{DAY, part_one, part_two};
 
 func main() {
 	var str = read_file(DAY);

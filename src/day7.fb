@@ -1,0 +1,121 @@
+mod aoc::day7;
+
+import std::fmt::{format, parse_i64};
+import std::io::{Writer};
+import std::{ArrayMap};
+
+pub const DAY: i32 = 7;
+
+union Location {
+	Invalid;
+	Absolute { x: i32, y: i32 };
+	Relative { from: &Location, x: i32, y: i32 };
+	Between { start: &Location, end: &Location };
+}
+
+pub func part_one(lines: []StringView, out: mut Writer) {
+	var locs = parse(lines);
+
+	var pos = eval(&locs["SHOVEL"]);
+	format(out, "{},{}", pos[0], pos[1]);
+
+	locs.free();
+}
+
+pub func part_two(lines: []StringView, out: mut Writer) {
+	var locs = parse(lines);
+
+	//var pos = eval(&locs["X"]);
+	//format(out, "{},{}", pos[0], pos[1]);
+
+	locs.free();
+}
+
+func eval(loc: &Location) (i32, i32) {
+	match (*loc) {
+		Location::Invalid => panic("cannot evaluate Invalid location");
+		Location::Absolute { x: x, y: y } => return (x, y);
+		Location::Relative { from: from, x: x, y: y } => {
+			var pos = eval(from);
+			return (pos[0] + x, pos[1] + y);
+		}
+		Location::Between { start: start, end: end } => {
+			var pos1 = eval(start);
+			var pos2 = eval(end);
+			return (pos1[0] + (pos2[0] - pos1[0]) / 2, pos1[1] + (pos2[1] - pos1[1]) / 2);
+		}
+	}
+}
+
+func parse(lines: []StringView) ArrayMap[StringView, Location] {
+	var locs: ArrayMap[StringView, Location];
+
+	// Collect all location names
+	for (var i = 0u; i < lines.size; i++) {
+		var line = lines[i];
+
+		var idx = line.index_of(" ");
+		var name = line.slice(0, idx as u32);
+
+		locs.insert(name, Location::Invalid);
+	}
+
+	// Parse location instructions
+	for (var i = 0u; i < lines.size; i++) {
+		var line = lines[i];
+
+		// Location
+		var idx = line.index_of(" ") as u32;
+		var name = line.slice(0, idx);
+		line = line.slice(idx + 1, line.size);
+
+		var loc = &locs[name];
+
+		// Instruction
+		if (line.starts_with("is at ")) {
+			line = line.slice(6, line.size);
+			var idx = line.index_of(",") as u32;
+
+			var x = parse_i32(line.slice(0, idx));
+			var y = parse_i32(line.slice(idx + 1, line.size));
+
+			*loc = Location::Absolute { x: x, y: y };
+		}
+		else if (line.starts_with("is between ")) {
+			line = line.slice(11, line.size);
+			var idx = line.index_of(" and ") as u32;
+
+			var start = line.slice(0, idx);
+			if (!locs.contains(start)) continue;
+
+			var end = line.slice(idx + 5, line.size);
+			if (!locs.contains(end)) continue;
+
+			*loc = Location::Between { start: &locs[start], end: &locs[end] };
+		}
+		else if (line.starts_with("is ")) {
+			line = line.slice(3, line.size);
+
+			var comma_idx = line.index_of(",") as u32;
+			var from_idx = line.index_of(" from ") as u32;
+
+			var x = parse_i32(line.slice(0, comma_idx));
+			var y = parse_i32(line.slice(comma_idx + 1, from_idx));
+
+			var from = line.slice(from_idx + 6, line.size);
+			if (!locs.contains(from)) continue;
+
+			*loc = Location::Relative { from: &locs[from], x: x, y: y };
+		}
+		else {
+			panic("invalid input");
+		}
+	}
+
+	return locs;
+}
+
+func parse_i32(str: StringView) i32 {
+	if (str.starts_with("+")) str = str.slice(1, str.size);
+	return parse_i64(str, 10, 32).unwrap() as i32;
+}
